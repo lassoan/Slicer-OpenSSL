@@ -113,13 +113,14 @@ if ($opensslv -notmatch '#\s*define\s+OPENSSL_VERSION_STR\s+"([^"]+)"') { throw 
 if ($Matches[1] -ne $version) { throw "Headers are for OpenSSL $($Matches[1]), not $version" }
 Write-Host "Headers: OpenSSL $version"
 
-$isWindows = [Environment]::OSVersion.Platform -eq 'Win32NT'
+# Not named $isWindows: PowerShell 7 has a read-only automatic variable with that name.
+$onWindows = [Environment]::OSVersion.Platform -eq 'Win32NT'
 foreach ($dll in $dlls) {
   $path = Join-Path $source $dll
   $machine = Get-PeMachine $path
   if ($machine -ne $Arch) { throw "$dll is built for $machine, not $Arch" }
   $signature = 'not checked (not on Windows)'
-  if ($isWindows) {
+  if ($onWindows) {
     $sig = Get-AuthenticodeSignature $path
     $signer = if ($sig.SignerCertificate) { $sig.SignerCertificate.Subject } else { 'none' }
     $signature = "$($sig.Status), signer: $signer"
