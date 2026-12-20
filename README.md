@@ -1,4 +1,41 @@
 
+# OpenSSL 3 for Windows (x64 and arm64)
+
+Starting with OpenSSL 3.5, the Windows packages are the OpenSSL builds that CPython uses on Windows,
+published by the CPython project in [python/cpython-bin-deps](https://github.com/python/cpython-bin-deps)
+(one `openssl-bin-<version>` tag per OpenSSL version, DLLs signed by the Python Software Foundation).
+They are repackaged by the [Package OpenSSL for Windows](.github/workflows/package-windows.yml) workflow
+using [scripts/repackage-cpython.ps1](scripts/repackage-cpython.ps1), which:
+
+* gets the files of one architecture at a pinned commit of the tag, and fails if the tag points to another commit
+* checks the architecture of the DLLs, their signature, and the OpenSSL version of the headers
+* builds and runs a small program using the libraries (Release and Debug runtime) on a matching Windows runner
+* creates `OpenSSL_<version>-win-<arch>.tar.gz` (`<arch>` is `x64` or `arm64`) containing `bin`, `lib`, `include`, `LICENSE.txt` and `SOURCE.txt`
+
+Only Release builds are available. OpenSSL has a C interface, so they can be used in all build configurations.
+The DLL names are kept as CPython builds them: `libcrypto-3.dll` and `libssl-3.dll` for x64,
+`libcrypto-3-arm64.dll` and `libssl-3-arm64.dll` for arm64.
+
+Linux and macOS packages are not provided: Slicer builds OpenSSL from source on those platforms.
+
+## publish a new version
+
+1. Find the new `openssl-bin-<version>` tag in https://github.com/python/cpython-bin-deps/tags and the commit it points to.
+2. Update the default tag and commit in [the workflow](.github/workflows/package-windows.yml) and in
+   [the script](scripts/repackage-cpython.ps1), and check that the workflow succeeds in a pull request.
+3. After merging, run the workflow manually (Actions tab, "Package OpenSSL for Windows", "Run workflow") with "publish" checked.
+   It creates the release named after the OpenSSL version, with the archives and `SHA256SUMS.txt`.
+
+To create the archives locally (on an arm64 computer, both architectures can be tested):
+
+```
+.\scripts\repackage-cpython.ps1 -Arch arm64 -Test -WorkDir C:\t\ossl -OutDir C:\t\ossl\dist
+```
+
+# OpenSSL 1.x (earlier releases)
+
+The rest of this document describes how the earlier releases were built with [CMakeLists.txt](CMakeLists.txt).
+
 # overview
 
 This project has two roles:
