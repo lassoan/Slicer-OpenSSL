@@ -17,7 +17,7 @@ workflow, for x64 and arm64:
 
 A build takes about 25 minutes for x64 and 35 minutes for arm64 on GitHub's runners.
 
-## publish a new version
+## Publish a new version
 
 1. Add the source archive URL and SHA256 of the new version to [CMakeLists.txt](CMakeLists.txt)
    (`source_archive_<version>_url` and `source_archive_<version>_hash`; OpenSSL 3 source archives and their SHA256
@@ -27,7 +27,7 @@ A build takes about 25 minutes for x64 and 35 minutes for arm64 on GitHub's runn
 3. Update the package URLs and SHA256 checksums (listed in the release description) in Slicer's
    `SuperBuild/External_OpenSSL.cmake`.
 
-## archives
+## Archives
 
 For each architecture, three archives are uploaded to the release named after the OpenSSL version:
 
@@ -56,7 +56,7 @@ Assembly code is disabled (`OPENSSL_NO_ASM` option, default `ON`), as for the ea
 Archives of earlier releases (OpenSSL 1.x) were built by hand and are named with the bitness (`64` or `32`) instead of
 the architecture, for example `OpenSSL_1_1_1g-install-msvc1900-64.tar.gz`.
 
-## build locally
+## Build locally
 
 To try a new OpenSSL version or investigate a build error, the archives can be built the same way as by the workflow.
 Requirements: Visual Studio, CMake 3.25 or later and a native Windows Perl, such as [Strawberry Perl](https://strawberryperl.com/)
@@ -72,7 +72,7 @@ Use `-A x64` for x64. No Visual Studio command prompt is needed: while configuri
 Perl and `nmake` with it. The combined archive is created in the `build` folder, the Release and Debug archives in its
 `OpenSSL-Release` and `OpenSSL-Debug` subfolders.
 
-## test an OpenSSL install tree
+## Test an OpenSSL install tree
 
 [scripts/test-openssl.cmake](scripts/test-openssl.cmake) tests an install tree or an archive containing one: it checks the
 architecture of the DLLs (on Windows), then builds the [test project](test/CMakeLists.txt) against it in the Release
@@ -85,7 +85,7 @@ cmake -DARCHIVE=C:/path/OpenSSL_3_5_10-install-msvc1944-x64-Release.tar.gz -DARC
 cmake -DOPENSSL_ROOT_DIR=/usr/local/openssl -DWORK_DIR=/tmp/test -P scripts/test-openssl.cmake
 ```
 
-## alternative considered: CPython's OpenSSL builds
+## Alternative considered: CPython's OpenSSL builds
 
 Instead of building OpenSSL, the Windows packages could also be made from the OpenSSL builds that CPython uses on
 Windows, published by the CPython project in [python/cpython-bin-deps](https://github.com/python/cpython-bin-deps)
@@ -98,7 +98,7 @@ It was not used, for consistency with the other platforms, where Slicer builds O
 version, build options and process are used everywhere, and Slicer does not depend on another project's release
 schedule.
 
-## license
+## License
 
 This project is covered by the OSI-approved BSD 3-clause License.
 
