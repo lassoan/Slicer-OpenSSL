@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.13.4)
+cmake_minimum_required(VERSION 3.25)
 
 #
 # This project allows to configure, build, archive and upload an OpenSSL install tree.
@@ -72,7 +72,6 @@ find_program(PERL_COMMAND "Path to perl executable")
 if(NOT PERL_COMMAND)
   message(FATAL_ERROR "PERL_COMMAND is not set !")
 endif()
-get_filename_component(PERL_BIN_DIR ${PERL_COMMAND} PATH)
 
 option(UPLOAD_PACKAGES "Upload package(s)" ON)
 if(UPLOAD_PACKAGES)
@@ -117,11 +116,17 @@ if(NOT SUPERBUILD)
     list(APPEND config_options "--release")
   endif()
 
-  # With a Visual Studio generator, the batch files set up the environment of the
-  # Visual Studio instance and architecture selected by CMake (nmake, cl, libraries),
-  # so that no Visual Studio command prompt is needed. With other generators (for
-  # example "NMake Makefiles"), they use the environment CMake was started from.
-  set(vcvars_command "")
+  # Environment for building OpenSSL with nmake. With a Visual Studio generator, it is
+  # the environment of the Visual Studio instance and architecture selected by CMake
+  # (captured from vcvarsall.bat), so that no Visual Studio command prompt is needed.
+  # With other generators (for example "NMake Makefiles"), the environment CMake was
+  # started from is used.
+  #
+  # Path lists are passed with "|" instead of ";" (see LIST_SEPARATOR below), and only
+  # the directories added by vcvarsall.bat are prepended to PATH, to keep the commands
+  # short.
+  set(build_env "")
+  set(nmake_hints "")
   if(CMAKE_GENERATOR MATCHES "^Visual Studio" AND CMAKE_GENERATOR_INSTANCE)
     string(TOUPPER "${CMAKE_HOST_SYSTEM_PROCESSOR}" host_processor)
     if(host_processor STREQUAL "ARM64")
@@ -145,40 +150,68 @@ if(NOT SUPERBUILD)
     if(NOT EXISTS "${vcvarsall}")
       message(FATAL_ERROR "vcvarsall.bat not found: ${vcvarsall}")
     endif()
-    set(vcvars_command "call \"${vcvarsall}\" ${vcvars_arch} >nul || exit /b 1\n")
+    execute_process(
+      COMMAND cmd /c call ${vcvarsall} ${vcvars_arch} >nul 2>nul && set
+      OUTPUT_VARIABLE vcvars_output
+      RESULT_VARIABLE vcvars_result
+      )
+    if(NOT vcvars_result EQUAL 0)
+      message(FATAL_ERROR "vcvarsall.bat ${vcvars_arch} failed (${vcvars_result})")
+    endif()
+    # One element per line ("|" stands for ";" inside the values).
+    string(REPLACE ";" "|" vcvars_output "${vcvars_output}")
+    string(REPLACE "\n" ";" vcvars_lines "${vcvars_output}")
+    foreach(line IN LISTS vcvars_lines)
+      string(STRIP "${line}" line)
+      string(TOUPPER "${line}" line_upper)
+      if(line_upper MATCHES "^PATH=")
+        string(SUBSTRING "${line}" 5 -1 vcvars_path)
+        # Directories added by vcvarsall.bat.
+        set(current_path "$ENV{PATH}")
+        string(REPLACE ";" "|" current_path "${current_path}")
+        string(REPLACE "|" ";" vcvars_path_list "${vcvars_path}")
+        string(REPLACE "|" ";" current_path_list "${current_path}")
+        set(added_path "")
+        foreach(dir IN LISTS vcvars_path_list)
+          if(dir AND NOT dir IN_LIST current_path_list)
+            list(APPEND added_path "${dir}")
+            list(APPEND nmake_hints "${dir}")
+          endif()
+        endforeach()
+        list(JOIN added_path "|" added_path)
+        list(APPEND build_env --modify "PATH=path_list_prepend:${added_path}")
+      elseif(line_upper MATCHES "^(INCLUDE|LIB|LIBPATH)=")
+        list(APPEND build_env "${line}")
+      endif()
+    endforeach()
+    if(NOT build_env MATCHES "INCLUDE=" OR NOT nmake_hints)
+      message(FATAL_ERROR "The environment set by vcvarsall.bat ${vcvars_arch} was not found")
+    endif()
   endif()
+  find_program(NMAKE_COMMAND nmake HINTS ${nmake_hints} NO_CACHE)
+  if(NOT NMAKE_COMMAND)
+    message(FATAL_ERROR "nmake not found. Use a Visual Studio generator, or start CMake from a Visual Studio command prompt.")
+  endif()
+  set(env_command ${CMAKE_COMMAND} -E env ${build_env} --)
 
-  list(JOIN config_options " " config_options)
-  file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/${proj}-configure.bat"
-  "${vcvars_command}set PATH=%PATH%;${PERL_BIN_DIR}
-perl Configure ${config} ${config_options}
-")
-
-  # Build and install libraries, programs and headers, without documentation
-  # (the "install" target also generates and installs HTML documentation).
-  file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/${proj}-build.bat"
-  "${vcvars_command}set PATH=%PATH%;${PERL_BIN_DIR}
-nmake build_sw")
-
+  # Build and install libraries, programs and headers, without documentation (the
+  # "install" target also generates and installs HTML documentation). The makefile
+  # uses the Perl that ran Configure.
+  #
   # Python's "_ssl" extension expects "applink.c" in include/openssl, which OpenSSL
   # only installs for targets using OPENSSL_USE_APPLINK (not the case for VC-WIN64-ARM).
   set(install_dir "${CMAKE_BINARY_DIR}/${binary_archive_name_with_config}")
-  file(TO_NATIVE_PATH "${install_dir}/include/openssl/applink.c" applink_destination)
-  file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/${proj}-install.bat"
-  "${vcvars_command}set PATH=%PATH%;${PERL_BIN_DIR}
-nmake install_sw install_ssldirs || exit /b 1
-if not exist \"${applink_destination}\" copy /y ms\\applink.c \"${applink_destination}\"
-")
-
   ExternalProject_Add(${proj}
     URL "${source_archive_${version}_url}"
     URL_HASH "${source_archive_${version}_hash}"
     DOWNLOAD_DIR ${CMAKE_CURRENT_BINARY_DIR}
     SOURCE_DIR ${CMAKE_BINARY_DIR}/${proj}
     BUILD_IN_SOURCE 1
-    CONFIGURE_COMMAND "${CMAKE_CURRENT_BINARY_DIR}/${proj}-configure.bat"
-    BUILD_COMMAND "${CMAKE_CURRENT_BINARY_DIR}/${proj}-build.bat"
-    INSTALL_COMMAND "${CMAKE_CURRENT_BINARY_DIR}/${proj}-install.bat"
+    LIST_SEPARATOR "|"
+    CONFIGURE_COMMAND ${env_command} "${PERL_COMMAND}" Configure ${config} ${config_options}
+    BUILD_COMMAND ${env_command} "${NMAKE_COMMAND}" build_sw
+    INSTALL_COMMAND ${env_command} "${NMAKE_COMMAND}" install_sw install_ssldirs
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different <SOURCE_DIR>/ms/applink.c ${install_dir}/include/openssl/applink.c
     )
 
   ExternalProject_Add_Step(${proj} create-archive

@@ -75,8 +75,8 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          # No Visual Studio environment is needed: the build steps call vcvarsall.bat of
-          # the Visual Studio instance CMake selected.
+          # No Visual Studio environment is needed: while configuring, CMake gets the
+          # environment from vcvarsall.bat of the Visual Studio instance it selected.
           cmake --version | Select-Object -First 1
           cmake -S . -B build -A ${{ matrix.platform }} `
             "-DOPENSSL_VERSION:STRING=$env:OPENSSL_VERSION" `
