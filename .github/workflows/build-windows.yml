@@ -1,4 +1,6 @@
 name: Build OpenSSL for Windows
+# Without run-name, GitHub names each run after the commit message.
+run-name: Build OpenSSL${{ inputs.version && format(' {0}', inputs.version) || '' }} for Windows${{ inputs.publish && ' and publish' || '' }}
 
 # Builds OpenSSL from source with CMakeLists.txt (Release and Debug install trees) for
 # Windows x64 and arm64, tests the install trees and, when started manually with
@@ -51,7 +53,7 @@ jobs:
             runner: windows-11-arm
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Perl
         id: perl
@@ -117,7 +119,7 @@ jobs:
             Get-ChildItem build -Recurse -File -Filter "openssl-$env:OPENSSL_VERSION.tar.gz" | Select-Object -First 1 | Copy-Item -Destination dist
           }
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: openssl-build-win-${{ matrix.arch }}
           path: dist/*.tar.gz
@@ -131,7 +133,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
