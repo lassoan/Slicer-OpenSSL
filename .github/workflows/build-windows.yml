@@ -75,9 +75,8 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          # nmake and the compiler must be found by the custom build steps of the
-          # Visual Studio projects, as when building in a Visual Studio terminal.
-          . ./scripts/Enter-VsDevEnv.ps1 -Arch ${{ matrix.arch }}
+          # No Visual Studio environment is needed: the build steps call vcvarsall.bat of
+          # the Visual Studio instance CMake selected.
           cmake --version | Select-Object -First 1
           cmake -S . -B build -A ${{ matrix.platform }} `
             "-DOPENSSL_VERSION:STRING=$env:OPENSSL_VERSION" `
@@ -96,8 +95,9 @@ jobs:
           $multiConfig = Get-ChildItem build -Directory -Filter "OpenSSL_$($env:OPENSSL_VERSION.Replace('.', '_'))-install-msvc*"
           if (@($multiConfig).Count -ne 1) { throw "Expected one install tree folder in build, found: $($multiConfig.Name -join ', ')" }
           foreach ($config in 'Release', 'Debug') {
-            ./scripts/Test-OpenSSL.ps1 -Root (Join-Path $multiConfig.FullName $config) -Arch ${{ matrix.arch }} `
-              -WorkDir '${{ runner.temp }}/test' -Version $env:OPENSSL_VERSION
+            cmake "-DOPENSSL_ROOT_DIR=$(Join-Path $multiConfig.FullName $config)" -DARCH=${{ matrix.arch }} `
+              "-DVERSION=$env:OPENSSL_VERSION" '-DWORK_DIR=${{ runner.temp }}/test' -P scripts/test-openssl.cmake
+            if ($LASTEXITCODE -ne 0) { throw "Test of the $config install tree failed" }
           }
 
       - name: Collect archives

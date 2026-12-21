@@ -5,12 +5,12 @@ Starting with OpenSSL 3.5, the Windows packages are the OpenSSL builds that CPyt
 published by the CPython project in [python/cpython-bin-deps](https://github.com/python/cpython-bin-deps)
 (one `openssl-bin-<version>` tag per OpenSSL version, DLLs signed by the Python Software Foundation).
 They are repackaged by the [Package OpenSSL for Windows](.github/workflows/package-windows.yml) workflow
-using [scripts/repackage-cpython.ps1](scripts/repackage-cpython.ps1), which:
+using the CMake script [scripts/repackage-cpython.cmake](scripts/repackage-cpython.cmake), which:
 
 * gets the files of one architecture at a pinned commit of the tag, and fails if the tag points to another commit
-* checks the architecture of the DLLs, their signature, and the OpenSSL version of the headers
-* builds and runs a small program using the libraries (Release and Debug runtime) on a matching Windows runner
+* checks the OpenSSL version of the headers and the signature of the DLLs
 * creates `OpenSSL_<version>-win-<arch>.tar.gz` (`<arch>` is `x64` or `arm64`) containing `bin`, `lib`, `include`, `LICENSE.txt` and `SOURCE.txt`
+* tests the archive with [scripts/test-openssl.cmake](scripts/test-openssl.cmake) (see below) on a matching Windows runner
 
 Only Release builds are available. OpenSSL has a C interface, so they can be used in all build configurations.
 The DLL names are kept as CPython builds them: `libcrypto-3.dll` and `libssl-3.dll` for x64,
@@ -22,14 +22,26 @@ Linux and macOS packages are not provided: Slicer builds OpenSSL from source on 
 
 1. Find the new `openssl-bin-<version>` tag in https://github.com/python/cpython-bin-deps/tags and the commit it points to.
 2. Update the default tag and commit in [the workflow](.github/workflows/package-windows.yml) and in
-   [the script](scripts/repackage-cpython.ps1), and check that the workflow succeeds in a pull request.
+   [the script](scripts/repackage-cpython.cmake), and check that the workflow succeeds in a pull request.
 3. After merging, run the workflow manually (Actions tab, "Package OpenSSL for Windows", "Run workflow") with "publish" checked.
    It creates the release named after the OpenSSL version, with the archives and `SHA256SUMS.txt`.
 
 To create the archives locally (on an arm64 computer, both architectures can be tested):
 
 ```
-.\scripts\repackage-cpython.ps1 -Arch arm64 -Test -WorkDir C:\t\ossl -OutDir C:\t\ossl\dist
+cmake -DARCH=arm64 -DTEST=ON -DREQUIRE_SIGNATURE=ON -DWORK_DIR=C:/t/ossl -DOUT_DIR=C:/t/ossl/dist -P scripts/repackage-cpython.cmake
+```
+
+## test an OpenSSL install tree
+
+[scripts/test-openssl.cmake](scripts/test-openssl.cmake) tests an install tree or an archive containing one: it checks the
+architecture of the DLLs (on Windows), then builds the [test project](test/CMakeLists.txt) against it in the Release
+and Debug configurations and runs it. The test project finds OpenSSL with `find_package(OpenSSL)`, as Slicer does, and
+checks the version, a SHA-256 digest and the creation of a TLS context. It works on all platforms.
+
+```
+cmake -DARCHIVE=C:/t/ossl/dist/OpenSSL_3_5_10-win-arm64.tar.gz -DARCH=arm64 -DVERSION=3.5.10 -DWORK_DIR=C:/t/test -P scripts/test-openssl.cmake
+cmake -DOPENSSL_ROOT_DIR=/usr/local/openssl -DWORK_DIR=/tmp/test -P scripts/test-openssl.cmake
 ```
 
 # Build from source (Release and Debug install trees)
@@ -40,7 +52,7 @@ of this document for x64 and arm64:
 
 * builds Release and Debug install trees (OpenSSL's `build_sw`/`install_sw` targets: libraries, programs and headers,
   without the HTML documentation) with Strawberry Perl, which it downloads if the runner has none
-* tests both install trees with [scripts/Test-OpenSSL.ps1](scripts/Test-OpenSSL.ps1)
+* tests both install trees with [scripts/test-openssl.cmake](scripts/test-openssl.cmake)
 * when started manually with "publish" checked, uploads the three archives per architecture to the release named after
   the OpenSSL version, adds their SHA256 and MD5 to the release description (keeping the part written by the
   "Package OpenSSL for Windows" workflow), and uploads the source archive to the
@@ -58,6 +70,8 @@ Differences from the archives of the earlier releases:
   `libcrypto-3-arm64.dll` and `libssl-3-arm64.dll` for arm64
 * like the earlier releases, assembly code is disabled (`OPENSSL_NO_ASM` option, default `ON`)
 * `include/openssl/applink.c` is included for all architectures
+* with a Visual Studio generator, no Visual Studio command prompt is needed: the build steps call `vcvarsall.bat` of the
+  Visual Studio instance and architecture selected by CMake
 
 # overview
 
@@ -110,7 +124,7 @@ Archives for OpenSSL version associated with the CMake variable `OPENSSL_VERSION
 
 1. Git clone this repository (or download `CMakeLists.txt`) into a folder such as `C:\path\Slicer-OpenSSL`
 2. Create a build folder such as `C:\path\Slicer-OpenSSL-build`
-3. Open Visual Studio terminal for the desired version and architecture
+3. Open Visual Studio terminal for the desired version and architecture (not needed with a Visual Studio generator)
 4. Configure specifying matching Visual Studio generator and architecture as well as `PERL_COMMAND`, `GITHUB_RELEASE_EXECUTABLE` and `GITHUB_TOKEN` options:
     ```
     set PERL_COMMAND=C:\StrawberryPerl-x64\perl\bin\perl.exe
