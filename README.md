@@ -31,8 +31,9 @@ Differences from the archives of the earlier releases:
   `libcrypto-3-arm64.dll` and `libssl-3-arm64.dll` for arm64
 * like the earlier releases, assembly code is disabled (`OPENSSL_NO_ASM` option, default `ON`)
 * `include/openssl/applink.c` is included for all architectures
-* with a Visual Studio generator, no Visual Studio command prompt is needed: the build steps call `vcvarsall.bat` of the
-  Visual Studio instance and architecture selected by CMake
+* with a Visual Studio generator, no Visual Studio command prompt is needed: while configuring, CMake gets the environment
+  (`PATH`, `INCLUDE`, `LIB`, `LIBPATH`) from `vcvarsall.bat` of the Visual Studio instance and architecture it selected, and
+  runs Perl and `nmake` with it (CMake 3.25 or later is required)
 
 ## test an OpenSSL install tree
 
