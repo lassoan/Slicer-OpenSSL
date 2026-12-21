@@ -121,7 +121,9 @@ if(CMAKE_HOST_WIN32)
   foreach(dll IN LISTS dlls)
     file(TO_NATIVE_PATH "${source}/${dll}" dll_path)
     execute_process(
-      COMMAND powershell -NoProfile -NonInteractive -Command
+      # PSModulePath is cleared: when started from PowerShell 7 (as in GitHub Actions), it lists
+      # PowerShell 7 modules, and Windows PowerShell then cannot load Get-AuthenticodeSignature.
+      COMMAND "${CMAKE_COMMAND}" -E env --unset=PSModulePath powershell -NoProfile -NonInteractive -Command
         "$s = Get-AuthenticodeSignature -LiteralPath '${dll_path}'; $n = if ($s.SignerCertificate) { $s.SignerCertificate.Subject } else { 'none' }; Write-Output \"$($s.Status), signer: $n\""
       OUTPUT_VARIABLE signature OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY
       )
