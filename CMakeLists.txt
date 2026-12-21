@@ -1,29 +1,11 @@
 cmake_minimum_required(VERSION 3.25)
 
 #
-# This project allows to configure, build, archive and upload an OpenSSL install tree.
+# This project allows to configure, build and archive OpenSSL install trees.
 #
-
-if(DEFINED UPLOAD_PACKAGE_SCRIPT)
-  message("----------------------")
-  message("${PACKAGE_NAME}")
-  message("  os: ${PACKAGE_OS}")
-  message("  arch: ${PACKAGE_ARCH}")
-  message("  version: ${PACKAGE_VERSION}")
-
-  set(gh_project "Slicer/Slicer-OpenSSL")
-  set(ENV{GITHUB_TOKEN} ${GITHUB_TOKEN})
-
-  execute_process(
-    COMMAND ${GITHUB_RELEASE_EXECUTABLE} release ${gh_project} create ${PACKAGE_VERSION} --publish
-    )
-
-  execute_process(
-    COMMAND ${GITHUB_RELEASE_EXECUTABLE} asset ${gh_project} upload ${PACKAGE_VERSION} ${PACKAGE_NAME}
-    WORKING_DIRECTORY ${ARCHIVE_DIR}
-    )
-  return()
-endif()
+# The archives are uploaded to GitHub releases by the "Build OpenSSL for Windows"
+# workflow (.github/workflows/build-windows.yml).
+#
 
 project(OpenSSL)
 include(ExternalProject)
@@ -71,22 +53,6 @@ set(binary_archive_name_with_config "${binary_archive_name}-${CMAKE_BUILD_TYPE}"
 find_program(PERL_COMMAND "Path to perl executable")
 if(NOT PERL_COMMAND)
   message(FATAL_ERROR "PERL_COMMAND is not set !")
-endif()
-
-option(UPLOAD_PACKAGES "Upload package(s)" ON)
-if(UPLOAD_PACKAGES)
-  find_program(GITHUB_RELEASE_EXECUTABLE "Path to GitHub release executable")
-  if(NOT GITHUB_RELEASE_EXECUTABLE)
-    message(FATAL_ERROR "GITHUB_RELEASE_EXECUTABLE is not set !")
-  endif()
-  set(GITHUB_TOKEN "" CACHE STRING "GitHub token")
-  if("x${GITHUB_TOKEN}" STREQUAL "x")
-    message(FATAL_ERROR "GITHUB_TOKEN is not set !")
-  endif()
-  set(package_upload_options
-    -DGITHUB_RELEASE_EXECUTABLE:STRING=${GITHUB_RELEASE_EXECUTABLE}
-    -DGITHUB_TOKEN:STRING=${GITHUB_TOKEN}
-    )
 endif()
 
 option(SUPERBUILD "Build ${proj} Debug and Release tree" ON)
@@ -221,22 +187,6 @@ if(NOT SUPERBUILD)
     )
   ExternalProject_Add_StepTargets(${proj} create-archive)
 
-  if(UPLOAD_PACKAGES)
-    ExternalProject_Add_Step(${proj} upload-archive
-      COMMAND ${CMAKE_COMMAND}
-        ${package_upload_options}
-        -DARCHIVE_DIR:PATH=${CMAKE_BINARY_DIR}
-        -DPACKAGE_ARCH:STRING=MSVC${MSVC_VERSION}_${arch_name}
-        -DPACKAGE_NAME:STRING=${binary_archive_name_with_config}.tar.gz
-        -DPACKAGE_OS:STRING=Windows-${CMAKE_BUILD_TYPE}
-        -DPACKAGE_VERSION:STRING=${version}
-        -DUPLOAD_PACKAGE_SCRIPT:BOOL=ON -P ${CMAKE_CURRENT_LIST_FILE}
-      DEPENDEES create-archive
-      EXCLUDE_FROM_MAIN 1
-      )
-    ExternalProject_Add_StepTargets(${proj} upload-archive)
-  endif()
-
   if(DEFINED MULTICONFIG_DIR)
     ExternalProject_Add_Step(${proj} copy-into-multiconfig-dir
       COMMAND ${CMAKE_COMMAND} -E copy_directory
@@ -255,8 +205,6 @@ else()
   set(ep_cmake_cache_args
     -DPERL_COMMAND:FILEPATH=${PERL_COMMAND}
     -DSUPERBUILD:BOOL=OFF
-    -DUPLOAD_PACKAGES:BOOL=${UPLOAD_PACKAGES}
-    ${package_upload_options}
     -DMULTICONFIG_DIR:PATH=${multiconfig_dir}
     )
 
@@ -268,17 +216,6 @@ else()
     INSTALL_COMMAND ""
     )
 
-  if(UPLOAD_PACKAGES)
-    ExternalProject_Add_Step(${proj}-Release upload-archive
-      COMMAND ${CMAKE_COMMAND}
-        --build "${CMAKE_BINARY_DIR}/${proj}-Release"
-        --config Release
-        --target OpenSSL-upload-archive
-      DEPENDEES build
-      )
-    ExternalProject_Add_StepTargets(${proj}-Release upload-archive)
-  endif()
-
   ExternalProject_Add(${proj}-Debug
     DOWNLOAD_COMMAND ""
     SOURCE_DIR "${CMAKE_SOURCE_DIR}"
@@ -286,17 +223,6 @@ else()
     CMAKE_CACHE_ARGS ${ep_cmake_cache_args} -DCMAKE_BUILD_TYPE:STRING=Debug
     INSTALL_COMMAND ""
     )
-
-  if(UPLOAD_PACKAGES)
-    ExternalProject_Add_Step(${proj}-Debug upload-archive
-      COMMAND ${CMAKE_COMMAND}
-        --build "${CMAKE_BINARY_DIR}/${proj}-Debug"
-        --config Debug
-        --target OpenSSL-upload-archive
-      DEPENDEES build
-      )
-    ExternalProject_Add_StepTargets(${proj}-Debug upload-archive)
-  endif()
 
   ExternalProject_Add(${proj}-MultiConfig
     DOWNLOAD_COMMAND ""
@@ -310,20 +236,5 @@ else()
       ${proj}-Release
     STEP_TARGETS build
     )
-
-  if(UPLOAD_PACKAGES)
-    ExternalProject_Add_Step(${proj}-MultiConfig upload-archive
-      COMMAND ${CMAKE_COMMAND}
-        ${package_upload_options}
-        -DARCHIVE_DIR:PATH=${CMAKE_BINARY_DIR}
-        -DPACKAGE_ARCH:STRING=MSVC${MSVC_VERSION}_${arch_name}
-        -DPACKAGE_NAME:STRING=${binary_archive_name}.tar.gz
-        -DPACKAGE_OS:STRING=Windows
-        -DPACKAGE_VERSION:STRING=${version}
-        -DUPLOAD_PACKAGE_SCRIPT:BOOL=ON -P ${CMAKE_CURRENT_LIST_FILE}
-      DEPENDEES build
-      )
-    ExternalProject_Add_StepTargets(${proj}-MultiConfig upload-archive)
-  endif()
 
 endif()

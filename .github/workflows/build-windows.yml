@@ -82,8 +82,7 @@ jobs:
           cmake --version | Select-Object -First 1
           cmake -S . -B build -A ${{ matrix.platform }} `
             "-DOPENSSL_VERSION:STRING=$env:OPENSSL_VERSION" `
-            "-DPERL_COMMAND:FILEPATH=${{ steps.perl.outputs.command }}" `
-            -DUPLOAD_PACKAGES:BOOL=OFF
+            "-DPERL_COMMAND:FILEPATH=${{ steps.perl.outputs.command }}"
           if ($LASTEXITCODE -ne 0) { throw 'Configure failed' }
           $started = Get-Date
           cmake --build build --config Release
