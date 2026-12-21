@@ -144,41 +144,28 @@ jobs:
           set -euo pipefail
           cd dist
           version_underscore="${OPENSSL_VERSION//./_}"
-          download_url_base="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/download/${OPENSSL_VERSION}"
-
-          # Same description format as described in README.md ("update release description").
-          for file in OpenSSL_${version_underscore}*.tar.gz; do
-            sha256=$(sha256sum "${file}" | cut -f1 -d" ")
-            md5=$(md5sum "${file}" | cut -f1 -d" ")
-            echo -e "* [${file}](${download_url_base}/${file})\n  * SHA256: \`${sha256}\`\n  * MD5: \`${md5}\`"
-          done > description.md
-          {
-            echo
-            echo "Built from source by the [Build OpenSSL for Windows](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}) workflow."
-          } >> description.md
-          cat description.md
 
           if gh release view "${OPENSSL_VERSION}" > /dev/null 2>&1; then
             gh release upload "${OPENSSL_VERSION}" OpenSSL_${version_underscore}*.tar.gz --clobber
-            # Keep the description of assets published by other workflows (for example
-            # the repackaged CPython builds) and replace the part of this workflow.
-            gh release view "${OPENSSL_VERSION}" --json body --jq .body > existing.md
-            awk '/^<!-- build-from-source -->$/{skip=!skip; next} !skip' existing.md > other.md
-            {
-              cat other.md
-              echo "<!-- build-from-source -->"
-              cat description.md
-              echo "<!-- build-from-source -->"
-            } > notes.md
-            gh release edit "${OPENSSL_VERSION}" --notes-file notes.md
           else
-            {
-              echo "<!-- build-from-source -->"
-              cat description.md
-              echo "<!-- build-from-source -->"
-            } > notes.md
-            gh release create "${OPENSSL_VERSION}" OpenSSL_${version_underscore}*.tar.gz --title "${OPENSSL_VERSION}" --notes-file notes.md --target "${GITHUB_SHA}"
+            gh release create "${OPENSSL_VERSION}" OpenSSL_${version_underscore}*.tar.gz --title "${OPENSSL_VERSION}" \
+              --notes "Built from source by the Build OpenSSL for Windows workflow." --target "${GITHUB_SHA}"
           fi
+
+          # Update the release description (as in "update release description" in README.md):
+          # list all archives of the release, including those uploaded earlier (for example
+          # for other Visual Studio versions), with their SHA256 and MD5.
+          mkdir all
+          gh release download "${OPENSSL_VERSION}" --pattern "OpenSSL_${version_underscore}*" --dir all
+          download_url_base="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/download/${OPENSSL_VERSION}"
+          for path in all/OpenSSL_${version_underscore}*; do
+            file="${path##*/}"
+            sha256=$(sha256sum "${path}" | cut -f1 -d" ")
+            md5=$(md5sum "${path}" | cut -f1 -d" ")
+            echo -e "* [${file}](${download_url_base}/${file})\n  * SHA256: \`${sha256}\`\n  * MD5: \`${md5}\`"
+          done > description.md
+          cat description.md
+          gh release edit "${OPENSSL_VERSION}" --notes-file description.md
 
           # Source archive ("upload a new source archive" in README.md), if not uploaded yet.
           source_archive="openssl-${OPENSSL_VERSION}.tar.gz"
