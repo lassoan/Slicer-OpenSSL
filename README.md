@@ -25,7 +25,7 @@ A build takes about 25 minutes for x64 and 35 minutes for arm64 on GitHub's runn
 
 Differences from the archives of the earlier releases:
 
-* the arm64 archives are named `...-msvc<MSVC_VERSION>-arm64...` (x64 and x86 keep `64` and `32`)
+* the architecture in the archive names is `x64`, `arm64` or `x86` (instead of `64` or `32`), for example `...-msvc<MSVC_VERSION>-x64.tar.gz`
 * `<MSVC_VERSION>` is the version of the Visual Studio on the runner (for example 1944 for x64 on `windows-2022`)
 * DLLs have OpenSSL's standard names: `libcrypto-3-x64.dll` and `libssl-3-x64.dll` for x64,
   `libcrypto-3-arm64.dll` and `libssl-3-arm64.dll` for arm64
@@ -43,8 +43,8 @@ and Debug configurations and runs it. The test project finds OpenSSL with `find_
 checks the version, a SHA-256 digest and the creation of a TLS context. It works on all platforms.
 
 ```
-cmake -DOPENSSL_ROOT_DIR=C:/path/OpenSSL_3_5_10-install-msvc1944-64/Release -DARCH=x64 -DVERSION=3.5.10 -DWORK_DIR=C:/t/test -P scripts/test-openssl.cmake
-cmake -DARCHIVE=C:/path/OpenSSL_3_5_10-install-msvc1944-64-Release.tar.gz -DARCH=x64 -DWORK_DIR=C:/t/test -P scripts/test-openssl.cmake
+cmake -DOPENSSL_ROOT_DIR=C:/path/OpenSSL_3_5_10-install-msvc1944-x64/Release -DARCH=x64 -DVERSION=3.5.10 -DWORK_DIR=C:/t/test -P scripts/test-openssl.cmake
+cmake -DARCHIVE=C:/path/OpenSSL_3_5_10-install-msvc1944-x64-Release.tar.gz -DARCH=x64 -DWORK_DIR=C:/t/test -P scripts/test-openssl.cmake
 cmake -DOPENSSL_ROOT_DIR=/usr/local/openssl -DWORK_DIR=/tmp/test -P scripts/test-openssl.cmake
 ```
 
