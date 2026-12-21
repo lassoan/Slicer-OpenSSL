@@ -10,7 +10,7 @@ name: Package OpenSSL for Windows
 #
 # To update OpenSSL: find the new "openssl-bin-<version>" tag in
 # https://github.com/python/cpython-bin-deps/tags, and update the default tag and commit
-# below and in scripts/repackage-cpython.ps1.
+# below and in scripts/repackage-cpython.cmake.
 
 on:
   workflow_dispatch:
@@ -55,11 +55,11 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Repackage and test
-        shell: pwsh
         run: >-
-          ./scripts/repackage-cpython.ps1 -Arch ${{ matrix.arch }} -Test -RequireSignature
-          -Tag $env:CPYTHON_BIN_DEPS_TAG -Commit $env:CPYTHON_BIN_DEPS_COMMIT
-          -WorkDir '${{ runner.temp }}/w' -OutDir '${{ github.workspace }}/dist'
+          cmake -DARCH=${{ matrix.arch }} -DTEST=ON -DREQUIRE_SIGNATURE=ON
+          "-DTAG=$env:CPYTHON_BIN_DEPS_TAG" "-DCOMMIT=$env:CPYTHON_BIN_DEPS_COMMIT"
+          "-DWORK_DIR=${{ runner.temp }}/w" "-DOUT_DIR=${{ github.workspace }}/dist"
+          -P scripts/repackage-cpython.cmake
 
       - name: Summary
         shell: pwsh

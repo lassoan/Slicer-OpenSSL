@@ -117,16 +117,47 @@ if(NOT SUPERBUILD)
     list(APPEND config_options "--release")
   endif()
 
+  # With a Visual Studio generator, the batch files set up the environment of the
+  # Visual Studio instance and architecture selected by CMake (nmake, cl, libraries),
+  # so that no Visual Studio command prompt is needed. With other generators (for
+  # example "NMake Makefiles"), they use the environment CMake was started from.
+  set(vcvars_command "")
+  if(CMAKE_GENERATOR MATCHES "^Visual Studio" AND CMAKE_GENERATOR_INSTANCE)
+    string(TOUPPER "${CMAKE_HOST_SYSTEM_PROCESSOR}" host_processor)
+    if(host_processor STREQUAL "ARM64")
+      set(vcvars_host "arm64")
+    else()
+      set(vcvars_host "amd64")
+    endif()
+    if(platform STREQUAL "ARM64")
+      set(vcvars_target "arm64")
+    elseif(bitness EQUAL 64)
+      set(vcvars_target "amd64")
+    else()
+      set(vcvars_target "x86")
+    endif()
+    if(vcvars_host STREQUAL vcvars_target)
+      set(vcvars_arch "${vcvars_host}")
+    else()
+      set(vcvars_arch "${vcvars_host}_${vcvars_target}")
+    endif()
+    file(TO_NATIVE_PATH "${CMAKE_GENERATOR_INSTANCE}/VC/Auxiliary/Build/vcvarsall.bat" vcvarsall)
+    if(NOT EXISTS "${vcvarsall}")
+      message(FATAL_ERROR "vcvarsall.bat not found: ${vcvarsall}")
+    endif()
+    set(vcvars_command "call \"${vcvarsall}\" ${vcvars_arch} >nul || exit /b 1\n")
+  endif()
+
   list(JOIN config_options " " config_options)
   file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/${proj}-configure.bat"
-  "set PATH=%PATH%;${PERL_BIN_DIR}
+  "${vcvars_command}set PATH=%PATH%;${PERL_BIN_DIR}
 perl Configure ${config} ${config_options}
 ")
 
   # Build and install libraries, programs and headers, without documentation
   # (the "install" target also generates and installs HTML documentation).
   file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/${proj}-build.bat"
-  "set PATH=%PATH%;${PERL_BIN_DIR}
+  "${vcvars_command}set PATH=%PATH%;${PERL_BIN_DIR}
 nmake build_sw")
 
   # Python's "_ssl" extension expects "applink.c" in include/openssl, which OpenSSL
@@ -134,7 +165,7 @@ nmake build_sw")
   set(install_dir "${CMAKE_BINARY_DIR}/${binary_archive_name_with_config}")
   file(TO_NATIVE_PATH "${install_dir}/include/openssl/applink.c" applink_destination)
   file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/${proj}-install.bat"
-  "set PATH=%PATH%;${PERL_BIN_DIR}
+  "${vcvars_command}set PATH=%PATH%;${PERL_BIN_DIR}
 nmake install_sw install_ssldirs || exit /b 1
 if not exist \"${applink_destination}\" copy /y ms\\applink.c \"${applink_destination}\"
 ")
