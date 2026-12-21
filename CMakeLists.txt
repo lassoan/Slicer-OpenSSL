@@ -28,9 +28,15 @@ endif()
 project(OpenSSL)
 include(ExternalProject)
 
-set(OPENSSL_VERSION "1.1.1g" CACHE STRING "Verison of OpenSSL to build")
+set(OPENSSL_VERSION "3.5.10" CACHE STRING "Version of OpenSSL to build")
 
+# Use github archive instead of the one hosted on openssl.org because of CMake bug #13251
+set(source_archive_1.1.1g_url "https://github.com/openssl/openssl/archive/OpenSSL_1_1_1g.tar.gz")
 set(source_archive_1.1.1g_hash "SHA256=281e4f13142b53657bd154481e18195b2d477572fdffa8ed1065f73ef5a19777")
+
+# Starting with OpenSSL 3, source archives are published as GitHub release assets.
+set(source_archive_3.5.10_url "https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz")
+set(source_archive_3.5.10_hash "SHA256=809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03")
 
 set(version ${OPENSSL_VERSION})
 if(NOT DEFINED source_archive_${version}_hash)
@@ -40,7 +46,26 @@ endif()
 string(REPLACE "." "_" version_underscore ${version})
 set(source_archive_name "OpenSSL_${version_underscore}")
 math(EXPR bitness "${CMAKE_SIZEOF_VOID_P} * 8")
-set(binary_archive_name "${source_archive_name}-install-msvc${MSVC_VERSION}-${bitness}")
+
+# Architecture, from the platform of the Visual Studio generator (-A option).
+# The archive names keep the bitness (32 or 64) used by earlier releases for x86 and x64.
+set(platform "${CMAKE_VS_PLATFORM_NAME}")
+if(NOT platform)
+  set(platform "${CMAKE_GENERATOR_PLATFORM}")
+endif()
+string(TOUPPER "${platform}" platform)
+if(platform STREQUAL "ARM64")
+  set(openssl_target "VC-WIN64-ARM")
+  set(arch_name "arm64")
+elseif(bitness EQUAL 64)
+  set(openssl_target "VC-WIN64A")
+  set(arch_name "64")
+else()
+  set(openssl_target "VC-WIN32")
+  set(arch_name "32")
+endif()
+
+set(binary_archive_name "${source_archive_name}-install-msvc${MSVC_VERSION}-${arch_name}")
 set(binary_archive_name_with_config "${binary_archive_name}-${CMAKE_BUILD_TYPE}")
 
 find_program(PERL_COMMAND "Path to perl executable")
@@ -67,22 +92,24 @@ endif()
 
 option(SUPERBUILD "Build ${proj} Debug and Release tree" ON)
 
+# Earlier releases were built without assembly code, which does not need NASM
+# (for x86 and x64), but makes cryptographic operations slower.
+option(OPENSSL_NO_ASM "Build OpenSSL without assembly code" ON)
+
 set(proj ${PROJECT_NAME})
 
 if(NOT SUPERBUILD)
 
   set(config_options
-    no-asm
     no-tests
     --prefix=${CMAKE_BINARY_DIR}/${binary_archive_name_with_config}
     --openssldir=${CMAKE_BINARY_DIR}/${binary_archive_name_with_config}
     )
-
-  if(CMAKE_SIZEOF_VOID_P EQUAL 4)
-    set(config "VC-WIN32")
-  elseif(CMAKE_SIZEOF_VOID_P EQUAL 8)
-    set(config "VC-WIN64A")
+  if(OPENSSL_NO_ASM)
+    list(APPEND config_options no-asm)
   endif()
+
+  set(config "${openssl_target}")
 
   if(CMAKE_BUILD_TYPE STREQUAL "Debug")
     list(APPEND config_options "--debug")
@@ -96,17 +123,24 @@ if(NOT SUPERBUILD)
 perl Configure ${config} ${config_options}
 ")
 
+  # Build and install libraries, programs and headers, without documentation
+  # (the "install" target also generates and installs HTML documentation).
   file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/${proj}-build.bat"
   "set PATH=%PATH%;${PERL_BIN_DIR}
-nmake")
+nmake build_sw")
 
+  # Python's "_ssl" extension expects "applink.c" in include/openssl, which OpenSSL
+  # only installs for targets using OPENSSL_USE_APPLINK (not the case for VC-WIN64-ARM).
+  set(install_dir "${CMAKE_BINARY_DIR}/${binary_archive_name_with_config}")
+  file(TO_NATIVE_PATH "${install_dir}/include/openssl/applink.c" applink_destination)
   file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/${proj}-install.bat"
   "set PATH=%PATH%;${PERL_BIN_DIR}
-nmake install")
+nmake install_sw install_ssldirs || exit /b 1
+if not exist \"${applink_destination}\" copy /y ms\\applink.c \"${applink_destination}\"
+")
 
   ExternalProject_Add(${proj}
-    # Use github archive instead of the one hosted on openssl.org because of CMake bug #13251
-    URL "https://github.com/openssl/openssl/archive/${source_archive_name}.tar.gz"
+    URL "${source_archive_${version}_url}"
     URL_HASH "${source_archive_${version}_hash}"
     DOWNLOAD_DIR ${CMAKE_CURRENT_BINARY_DIR}
     SOURCE_DIR ${CMAKE_BINARY_DIR}/${proj}
@@ -128,7 +162,7 @@ nmake install")
       COMMAND ${CMAKE_COMMAND}
         ${package_upload_options}
         -DARCHIVE_DIR:PATH=${CMAKE_BINARY_DIR}
-        -DPACKAGE_ARCH:STRING=MSVC${MSVC_VERSION}_${bitness}-bit
+        -DPACKAGE_ARCH:STRING=MSVC${MSVC_VERSION}_${arch_name}
         -DPACKAGE_NAME:STRING=${binary_archive_name_with_config}.tar.gz
         -DPACKAGE_OS:STRING=Windows-${CMAKE_BUILD_TYPE}
         -DPACKAGE_VERSION:STRING=${version}
@@ -218,7 +252,7 @@ else()
       COMMAND ${CMAKE_COMMAND}
         ${package_upload_options}
         -DARCHIVE_DIR:PATH=${CMAKE_BINARY_DIR}
-        -DPACKAGE_ARCH:STRING=MSVC${MSVC_VERSION}_${bitness}-bit
+        -DPACKAGE_ARCH:STRING=MSVC${MSVC_VERSION}_${arch_name}
         -DPACKAGE_NAME:STRING=${binary_archive_name}.tar.gz
         -DPACKAGE_OS:STRING=Windows
         -DPACKAGE_VERSION:STRING=${version}

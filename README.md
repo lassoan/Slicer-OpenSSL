@@ -32,9 +32,32 @@ To create the archives locally (on an arm64 computer, both architectures can be 
 .\scripts\repackage-cpython.ps1 -Arch arm64 -Test -WorkDir C:\t\ossl -OutDir C:\t\ossl\dist
 ```
 
-# OpenSSL 1.x (earlier releases)
+# Build from source (Release and Debug install trees)
 
-The rest of this document describes how the earlier releases were built with [CMakeLists.txt](CMakeLists.txt).
+OpenSSL can also be built from source with [CMakeLists.txt](CMakeLists.txt), as for the earlier releases (OpenSSL 1.x).
+The [Build OpenSSL for Windows](.github/workflows/build-windows.yml) workflow does all the steps described in the rest
+of this document for x64 and arm64:
+
+* builds Release and Debug install trees (OpenSSL's `build_sw`/`install_sw` targets: libraries, programs and headers,
+  without the HTML documentation) with Strawberry Perl, which it downloads if the runner has none
+* tests both install trees with [scripts/Test-OpenSSL.ps1](scripts/Test-OpenSSL.ps1)
+* when started manually with "publish" checked, uploads the three archives per architecture to the release named after
+  the OpenSSL version, adds their SHA256 and MD5 to the release description (keeping the part written by the
+  "Package OpenSSL for Windows" workflow), and uploads the source archive to the
+  [sources release](https://github.com/Slicer/Slicer-OpenSSL/releases/tag/sources) if it is not there yet
+
+To build a new OpenSSL version, add its source archive URL and SHA256 to [CMakeLists.txt](CMakeLists.txt)
+(`source_archive_<version>_url` and `source_archive_<version>_hash`), update the default version in the workflow,
+and check that the workflow succeeds in a pull request.
+
+Differences from the archives of the earlier releases:
+
+* the arm64 archives are named `...-msvc<MSVC_VERSION>-arm64...` (x64 and x86 keep `64` and `32`)
+* `<MSVC_VERSION>` is the version of the Visual Studio on the runner (for example 1944 for x64 on `windows-2022`)
+* DLLs have OpenSSL's standard names: `libcrypto-3-x64.dll` and `libssl-3-x64.dll` for x64,
+  `libcrypto-3-arm64.dll` and `libssl-3-arm64.dll` for arm64
+* like the earlier releases, assembly code is disabled (`OPENSSL_NO_ASM` option, default `ON`)
+* `include/openssl/applink.c` is included for all architectures
 
 # overview
 

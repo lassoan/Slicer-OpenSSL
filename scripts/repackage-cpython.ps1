@@ -165,67 +165,9 @@ Write-Host "  SHA256: $hash"
 #-----------------------------------------------------------------------------
 if ($Test) {
   Write-Step 'Test'
-
-  $hostArch = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
-  $hostIsArm64 = $hostArch -eq 'ARM64'
-  if ($Arch -eq 'arm64' -and -not $hostIsArm64) { throw 'arm64 libraries can only be tested on an arm64 computer' }
-  $vcvarsArch = switch ($Arch) {
-    'x64'   { if ($hostIsArm64) { 'arm64_amd64' } else { 'amd64' } }
-    'arm64' { 'arm64' }
-  }
-  $vcComponent = if ($Arch -eq 'arm64') { 'Microsoft.VisualStudio.Component.VC.Tools.ARM64' } else { 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64' }
-  $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-  $vsPath = & $vswhere -latest -products * -requires $vcComponent -property installationPath
-  if (-not $vsPath) { throw "No Visual Studio installation with component $vcComponent was found" }
-  # Messages of vcvarsall.bat are discarded: Windows PowerShell 5.1 would stop on its error output.
-  $envLines = cmd /c "`"$(Join-Path $vsPath 'VC\Auxiliary\Build\vcvarsall.bat')`" $vcvarsArch >nul 2>nul && set"
-  if ($LASTEXITCODE -ne 0) { throw "vcvarsall.bat $vcvarsArch failed" }
-  foreach ($line in $envLines) {
-    if ($line -match '^([^=]+)=(.*)$') { [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2], 'Process') }
-  }
-  Write-Host "Compiler: $((Get-Command cl.exe).Source)"
-
-  $testDir = Join-Path $WorkDir "test-$Arch"
-  if (Test-Path $testDir) { Remove-Item -Recurse -Force $testDir }
-  New-Item -ItemType Directory $testDir | Out-Null
-  Set-Content -Encoding ascii (Join-Path $testDir 'check.c') @'
-#include <stdio.h>
-#include <string.h>
-#include <openssl/crypto.h>
-#include <openssl/evp.h>
-#include <openssl/ssl.h>
-int main(void)
-{
-  static const char expected[] = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
-  unsigned char digest[EVP_MAX_MD_SIZE];
-  unsigned int length = 0;
-  char hex[2 * EVP_MAX_MD_SIZE + 1];
-  unsigned int i;
-  SSL_CTX* context;
-  printf("%s\n", OpenSSL_version(OPENSSL_VERSION));
-  if (!EVP_Digest("abc", 3, digest, &length, EVP_sha256(), NULL)) { printf("EVP_Digest failed\n"); return 1; }
-  for (i = 0; i < length; ++i) { sprintf(hex + 2 * i, "%02x", digest[i]); }
-  if (strcmp(hex, expected) != 0) { printf("Wrong SHA-256: %s\n", hex); return 1; }
-  context = SSL_CTX_new(TLS_client_method());
-  if (!context) { printf("SSL_CTX_new failed\n"); return 1; }
-  SSL_CTX_free(context);
-  printf("SHA-256 and TLS context OK\n");
-  return 0;
-}
-'@
-  Push-Location $testDir
-  try {
-    # Built in Debug mode too, to check that the release libraries work in Debug builds.
-    foreach ($runtime in '/MD', '/MDd') {
-      Invoke-Native 'cl.exe' @('/nologo', $runtime, "/I$root\include", 'check.c', '/Fecheck.exe',
-        '/link', "/LIBPATH:$root\lib", 'libcrypto.lib', 'libssl.lib')
-      Copy-Item (Join-Path $root 'bin\*.dll') $testDir
-      Invoke-Native (Join-Path $testDir 'check.exe') @()
-    }
-  }
-  finally {
-    Pop-Location
-  }
+  # Also builds the test program with the Debug runtime, to check that the Release
+  # libraries work in Debug builds.
+  & (Join-Path $PSScriptRoot 'Test-OpenSSL.ps1') -Root $root -Arch $Arch -WorkDir $WorkDir -Version $version
 }
 
 Write-Step "Done: $archive"
