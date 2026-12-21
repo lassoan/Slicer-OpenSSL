@@ -99,7 +99,7 @@ jobs:
           sha256sum OpenSSL_*.tar.gz > SHA256SUMS.txt
           cat SHA256SUMS.txt
           {
-            echo "OpenSSL ${version} for Windows, built by the CPython project: files of"
+            echo "OpenSSL ${version} for Windows (\`-win-x64\`, \`-win-arm64\`), built by the CPython project: files of"
             echo "[python/cpython-bin-deps ${CPYTHON_BIN_DEPS_TAG}](https://github.com/python/cpython-bin-deps/tree/${CPYTHON_BIN_DEPS_COMMIT})"
             echo "repackaged by the [Package OpenSSL for Windows](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}) workflow."
             echo
@@ -110,7 +110,22 @@ jobs:
           } > notes.md
           if gh release view "${version}" > /dev/null 2>&1; then
             gh release upload "${version}" OpenSSL_*.tar.gz SHA256SUMS.txt --clobber
-            gh release edit "${version}" --notes-file notes.md
+            # Keep the description of assets published by other workflows (for example
+            # the build from source) and replace the part of this workflow.
+            gh release view "${version}" --json body --jq .body > existing.md
+            awk '/^<!-- cpython-repackaged -->$/{skip=!skip; next} !skip' existing.md > other.md
+            {
+              echo "<!-- cpython-repackaged -->"
+              cat notes.md
+              echo "<!-- cpython-repackaged -->"
+              cat other.md
+            } > all-notes.md
+            gh release edit "${version}" --notes-file all-notes.md
           else
-            gh release create "${version}" OpenSSL_*.tar.gz SHA256SUMS.txt --title "${version}" --notes-file notes.md --target "${GITHUB_SHA}"
+            {
+              echo "<!-- cpython-repackaged -->"
+              cat notes.md
+              echo "<!-- cpython-repackaged -->"
+            } > all-notes.md
+            gh release create "${version}" OpenSSL_*.tar.gz SHA256SUMS.txt --title "${version}" --notes-file all-notes.md --target "${GITHUB_SHA}"
           fi
